@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>翻前 GTO 训练器</title>
+<style>
+  :root {
+    --felt: #0b1f1a;
+    --felt-2: #0f2a23;
+    --panel: #143028;
+    --panel-2: #1a3a30;
+    --gold: #d4af37;
+    --gold-2: #e8c96a;
+    --green: #2ecc71;
+    --blue: #3b82f6;
+    --red: #e74c3c;
+    --text: #eef3ef;
+    --text-2: #9fb3aa;
+    --text-3: #6b8278;
+    --border: rgba(255,255,255,.08);
+    --suit-red: #e05252;
+    --suit-black: #101418;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: radial-gradient(1200px 800px at 50% -10%, #16413a 0%, var(--felt) 55%, #071411 100%);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 24px 16px 60px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .wrap { width: 100%; max-width: 860px; }
+
+  header { text-align: center; margin-bottom: 20px; }
+  header h1 { font-size: 26px; letter-spacing: 2px; font-weight: 700; }
+  header h1 .accent { color: var(--gold); }
+  header .sub { color: var(--text-3); font-size: 13px; margin-top: 4px; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 8px; }
+  .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 10px; text-align: center; }
+  .stat .v { font-size: 22px; font-weight: 700; color: var(--gold-2); }
+  .stat .k { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+  .per-spot { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; font-size: 12px; color: var(--text-3); margin-bottom: 14px; }
+  .per-spot b { color: var(--gold-2); }
+
+  .modes { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .mode-btn { flex: 1; min-width: 90px; padding: 10px 8px; border-radius: 10px; cursor: pointer; background: var(--panel); border: 1px solid var(--border); color: var(--text-2); font-size: 13px; transition: all .15s; }
+  .mode-btn.on { background: var(--panel-2); color: var(--gold-2); border-color: var(--gold); }
+
+  .spots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+  .spot-tab { padding: 10px 6px; border-radius: 10px; cursor: pointer; background: var(--panel); border: 1px solid var(--border); color: var(--text-2); font-size: 13px; text-align: center; transition: all .15s; }
+  .spot-tab.on { background: var(--panel-2); color: var(--gold-2); border-color: var(--gold); }
+  .spot-tab .ic { font-size: 16px; display: block; margin-bottom: 2px; }
+
+  .scenario-row { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .scenario-chip { padding: 7px 14px; border-radius: 20px; cursor: pointer; font-size: 12px; font-weight: 600; background: var(--panel); border: 1px solid var(--border); color: var(--text-2); }
+  .scenario-chip.on { background: var(--gold); color: #1a1a1a; border-color: var(--gold); }
+
+  .table { background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 28px 22px; text-align: center; margin-bottom: 16px; box-shadow: 0 8px 30px rgba(0,0,0,.35); }
+  .pos-badge { display: inline-block; background: var(--panel-2); border: 1px solid var(--gold); color: var(--gold-2); padding: 4px 18px; border-radius: 16px; font-weight: 700; font-size: 14px; letter-spacing: 1px; margin-bottom: 16px; cursor: help; max-width: 100%; }
+  .cards { display: flex; gap: 10px; justify-content: center; margin-bottom: 20px; }
+  .card { width: 74px; height: 104px; border-radius: 10px; background: #f7f5ef; color: var(--suit-black); display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 800; font-size: 30px; line-height: 1; box-shadow: 0 6px 16px rgba(0,0,0,.45); }
+  .card .suit { font-size: 26px; }
+  .card.red { color: var(--suit-red); }
+  .question { color: var(--text-2); font-size: 15px; margin-bottom: 18px; }
+  .question b { color: var(--gold-2); }
+
+  .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn { padding: 14px 30px; border-radius: 12px; font-size: 16px; font-weight: 700; cursor: pointer; border: none; transition: all .12s; letter-spacing: 1px; }
+  .btn.raise { background: var(--green); color: #0a2415; }
+  .btn.call  { background: var(--blue); color: #fff; }
+  .btn.fold  { background: var(--red); color: #fff; }
+  .btn.raise:hover { background: #3ee27f; transform: translateY(-1px); }
+  .btn.call:hover  { background: #5c9dff; transform: translateY(-1px); }
+  .btn.fold:hover  { background: #f05a4b; transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+  .kbd-hint { color: var(--text-3); font-size: 12px; margin-top: 14px; }
+  .kbd-hint kbd { background: var(--panel-2); border: 1px solid var(--border); border-radius: 4px; padding: 1px 7px; font-size: 11px; }
+
+  .feedback { margin-top: 18px; padding: 14px 16px; border-radius: 12px; font-size: 15px; display: none; text-align: left; }
+  .feedback.show { display: block; }
+  .feedback.ok  { background: rgba(46,204,113,.14); border: 1px solid rgba(46,204,113,.4); }
+  .feedback.bad { background: rgba(231,76,60,.14); border: 1px solid rgba(231,76,60,.4); }
+  .feedback .ans { font-weight: 700; }
+  .feedback.ok .ans { color: var(--green); }
+  .feedback.bad .ans { color: var(--red); }
+  .feedback .hint { color: var(--text-2); font-size: 13px; margin-top: 4px; }
+
+  .panel-title { font-size: 14px; color: var(--text-2); margin: 20px 0 10px; font-weight: 600; }
+  .grid-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; }
+  .gcell { aspect-ratio: 1; border-radius: 4px; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; background: #0a1512; color: var(--text-3); border: 1px solid var(--border); transition: all .1s; line-height: 1; }
+  .gcell.raise { background: #1f5b3a; color: #dff7e8; border-color: #2ecc71; }
+  .gcell.call  { background: #1e3a6e; color: #dbe7ff; border-color: #3b82f6; }
+  .gcell.pair { outline: 1px solid rgba(212,175,55,.45); }
+  .gcell.raise.pair { background: #8a6d1f; color: #fff6d8; border-color: var(--gold); }
+  .gcell.call.pair  { background: #274b8f; color: #e6eeff; border-color: #6f9aff; }
+  .legend { display: flex; gap: 16px; margin-top: 10px; font-size: 12px; color: var(--text-3); flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .dot.raise { background: #1f5b3a; border: 1px solid #2ecc71; }
+  .dot.call  { background: #1e3a6e; border: 1px solid #3b82f6; }
+  .dot.fold  { background: #0a1512; border: 1px solid var(--border); }
+  #range-pct { color: var(--gold-2); }
+
+  .wrong-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .wrong-item { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+  .wrong-item .cnt { color: var(--red); font-size: 11px; margin-left: 4px; }
+  .empty { color: var(--text-3); font-size: 13px; }
+  .clear-btn { margin-top: 12px; padding: 7px 14px; border-radius: 8px; background: transparent; border: 1px solid var(--border); color: var(--text-3); cursor: pointer; font-size: 12px; }
+  .clear-btn:hover { color: var(--text); border-color: var(--text-3); }
+
+  /* 术语表 */
+  .glossary { margin-top: 20px; }
+  .glossary summary { cursor: pointer; font-size: 14px; color: var(--text-2); font-weight: 600; padding: 12px 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; list-style: none; user-select: none; }
+  .glossary summary::-webkit-details-marker { display: none; }
+  .glossary[open] summary { border-radius: 12px 12px 0 0; color: var(--gold-2); }
+  .glossary .g-body { background: var(--panel); border: 1px solid var(--border); border-top: none; border-radius: 0 0 12px 12px; padding: 6px 16px 16px; }
+  .g-group { margin-top: 14px; }
+  .g-group .g-title { font-size: 12px; color: var(--gold-2); font-weight: 700; margin-bottom: 6px; letter-spacing: 1px; }
+  .g-term { display: flex; gap: 12px; align-items: baseline; padding: 4px 0; border-bottom: 1px dashed rgba(255,255,255,.06); font-size: 13px; flex-wrap: wrap; }
+  .g-term:last-child { border-bottom: none; }
+  .g-abbr { font-weight: 700; color: var(--gold); min-width: 52px; }
+  .g-full { color: var(--text-3); font-style: italic; min-width: 140px; font-size: 12px; }
+  .g-zh { color: var(--text-2); flex: 1; min-width: 200px; }
+  .scenario-chip, .pos-badge { cursor: help; }
+
+  @media (max-width: 520px) {
+    .card { width: 62px; height: 88px; font-size: 25px; }
+    .btn { padding: 12px 22px; font-size: 15px; }
+    .gcell { font-size: 8px; }
+    .spots { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>翻前 <span class="accent">GTO</span> 训练器</h1>
+    <div class="sub">中文 · 6max · 100bb · 背单词式练范围（参考范围，可自调）</div>
+  </header>
+
+  <div class="stats">
+    <div class="stat"><div class="v" id="st-total">0</div><div class="k">已练手数</div></div>
+    <div class="stat"><div class="v" id="st-acc">—</div><div class="k">正确率</div></div>
+    <div class="stat"><div class="v" id="st-streak">0</div><div class="k">连对</div></div>
+    <div class="stat"><div class="v" id="st-best">0</div><div class="k">最长连对</div></div>
+  </div>
+  <div class="per-spot" id="per-spot"></div>
+
+  <div class="modes">
+    <div class="mode-btn on" data-mode="random">🎲 随机刷题</div>
+    <div class="mode-btn" data-mode="fixed">📍 指定场景</div>
+    <div class="mode-btn" data-mode="review">📕 错题重练</div>
+  </div>
+
+  <div class="spots" id="spots"></div>
+  <div class="scenario-row" id="scenario-row"></div>
+
+  <div class="table">
+    <div class="pos-badge" id="pos-badge">UTG</div>
+    <div class="cards" id="cards"></div>
+    <div class="question" id="question"></div>
+    <div class="actions" id="actions"></div>
+    <div class="feedback" id="feedback"></div>
+    <div class="kbd-hint" id="kbd-hint"></div>
+  </div>
+
+  <div class="panel-title">🔍 范围查看（当前场景的标准解）</div>
+  <div class="grid-wrap">
+    <div class="grid" id="grid"></div>
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="panel-title">📕 错题本（答错的手会记在这里，用「错题重练」专项攻克）</div>
+  <div class="grid-wrap">
+    <div class="wrong-list" id="wrong-list"><span class="empty">暂无错题，继续保持 💪</span></div>
+    <button class="clear-btn" id="clear-wrong">清空错题本</button>
+    <button class="clear-btn" id="reset-all" style="margin-left:6px">重置全部进度</button>
+  </div>
+
+  <details class="glossary" id="glossary">
+    <summary>📖 术语表（专业名词缩写释义，点开查看）</summary>
+    <div class="g-body" id="g-body"></div>
+  </details>
+</div>
+
+<script src="data.js"></script>
+<script>
+(function () {
+  const G = window.GTO;
+  const HANDS = G.allHands169();
+  const LS_KEY = 'gto-trainer-v2';
+
+  // ---------- 状态 ----------
+  let S = load();
+  let mode = 'random';
+  let curSpotId = 'rfi';
+  let curScenarioKey = 'UTG';
+  let curHand = null, answered = false;
+  let reviewQueue = [];
+
+  function load() {
+    try { const raw = localStorage.getItem(LS_KEY); if (raw) return JSON.parse(raw); } catch (e) {}
+    return { total: 0, correct: 0, streak: 0, best: 0, wrong: {}, perSpot: {} };
+  }
+  function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) {} }
+
+  // ---------- DOM ----------
+  const $ = (id) => document.getElementById(id);
+  const elTotal = $('st-total'), elAcc = $('st-acc'), elStreak = $('st-streak'), elBest = $('st-best');
+  const elPerSpot = $('per-spot'), elSpots = $('spots'), elScenarioRow = $('scenario-row');
+  const elCards = $('cards'), elQ = $('question'), elBadge = $('pos-badge'), elActions = $('actions');
+  const elFb = $('feedback'), elKbd = $('kbd-hint');
+  const elGrid = $('grid'), elLegend = $('legend'), elWrong = $('wrong-list');
+
+  const spot = () => G.getSpot(curSpotId);
+  const scenario = () => spot().scenarios.find((s) => s.key === curScenarioKey);
+
+  // ---------- 工具 ----------
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function renderCard(rank, suit) {
+    const d = document.createElement('div');
+    d.className = 'card' + (suit === '♥' || suit === '♦' ? ' red' : '');
+    d.innerHTML = '<div>' + rank + '</div><div class="suit">' + suit + '</div>';
+    return d;
+  }
+  function handToCards(hand) {
+    if (hand.length === 2) return [[hand[0], '♠'], [hand[1], '♥']];
+    return [[hand[0], '♠'], [hand[1], hand[2] === 's' ? '♠' : '♥']];
+  }
+  function actionClass(action) {
+    if (action === 'raise' || action === '3bet' || action === '4bet') return 'raise';
+    if (action === 'call') return 'call';
+    return 'fold';
+  }
+  function aggressiveAction() { return spot().actions[0]; } // raise/3bet/4bet
+
+  // ---------- 渲染：spot 标签 / 场景 chips / 动作按钮 ----------
+  function renderSpots() {
+    elSpots.innerHTML = '';
+    for (const s of G.SPOTS) {
+      const d = document.createElement('div');
+      d.className = 'spot-tab' + (s.id === curSpotId ? ' on' : '');
+      d.innerHTML = '<span class="ic">' + s.icon + '</span>' + s.label;
+      d.addEventListener('click', () => {
+        curSpotId = s.id;
+        curScenarioKey = s.scenarios[0].key;
+        renderSpots(); renderScenarios(); renderActions(); renderGrid(); renderKbd();
+        nextHand();
+      });
+      elSpots.appendChild(d);
+    }
+  }
+  function renderScenarios() {
+    elScenarioRow.innerHTML = '';
+    for (const sc of spot().scenarios) {
+      const d = document.createElement('div');
+      d.className = 'scenario-chip' + (sc.key === curScenarioKey ? ' on' : '');
+      d.textContent = sc.label;
+      d.title = sc.hint || sc.label;
+      d.addEventListener('click', () => {
+        curScenarioKey = sc.key;
+        renderScenarios(); renderActions(); renderGrid();
+        if (mode === 'fixed') nextHand();
+      });
+      elScenarioRow.appendChild(d);
+    }
+  }
+  function renderActions() {
+    elActions.innerHTML = '';
+    for (const act of spot().actions) {
+      const b = document.createElement('button');
+      b.className = 'btn ' + actionClass(act);
+      b.textContent = spot().actionNames[act];
+      b.addEventListener('click', () => answer(act));
+      elActions.appendChild(b);
+    }
+  }
+  function renderKbd() {
+    const acts = spot().actions;
+    const agg = aggressiveAction();
+    let hints = '<kbd>R</kbd> ' + spot().actionNames[agg];
+    if (acts.includes('call')) hints += ' &nbsp; <kbd>C</kbd> 跟注';
+    hints += ' &nbsp; <kbd>F</kbd> 弃牌 &nbsp; <kbd>空格</kbd>/<kbd>回车</kbd> 下一手';
+    elKbd.innerHTML = hints;
+  }
+
+  // ---------- 范围矩阵 ----------
+  function renderGrid() {
+    const sc = scenario();
+    elGrid.innerHTML = '';
+    const R = G.RANKS;
+    for (let i = 12; i >= 0; i--) {
+      for (let j = 12; j >= 0; j--) {
+        let hand, isPair = (i === j);
+        if (i === j) hand = R[i] + R[i];
+        else if (i > j) hand = R[i] + R[j] + 's';
+        else hand = R[j] + R[i] + 'o';
+        const act = G.actionFor(curSpotId, curScenarioKey, hand);
+        const d = document.createElement('div');
+        d.className = 'gcell ' + actionClass(act) + (isPair ? ' pair' : '');
+        d.textContent = hand;
+        d.title = hand + ' → ' + spot().actionNames[act];
+        elGrid.appendChild(d);
+      }
+    }
+    // 图例 + 百分比
+    const parts = [];
+    for (const act of spot().actions) {
+      if (act === 'fold') continue;
+      const combos = G.actionCombos(curSpotId, curScenarioKey, act);
+      parts.push(spot().actionNames[act] + ' ' + (combos / 1326 * 100).toFixed(1) + '%');
+    }
+    elLegend.innerHTML =
+      '<span><i class="dot raise"></i>' + spot().actionNames[aggressiveAction()] + '</span>' +
+      (spot().actions.includes('call') ? '<span><i class="dot call"></i>跟注</span>' : '') +
+      '<span><i class="dot fold"></i>弃牌</span>' +
+      '<span><i class="dot" style="background:#8a6d1f;border:1px solid #d4af37"></i>对子</span>' +
+      '<span id="range-pct">' + sc.label + '：' + parts.join(' · ') + '</span>';
+  }
+
+  // ---------- 出题 ----------
+  function pickScenario() { return pick(spot().scenarios); }
+
+  function nextHand() {
+    if (mode === 'random') {
+      curSpotId = pick(G.SPOTS).id;
+      curScenarioKey = pickScenario().key;
+      renderSpots(); renderScenarios(); renderActions(); renderGrid(); renderKbd();
+    } else if (mode === 'review') {
+      if (reviewQueue.length === 0) buildReviewQueue();
+      if (reviewQueue.length > 0) {
+        const it = reviewQueue[0];
+        curSpotId = it.spotId; curScenarioKey = it.scenarioKey;
+        curHand = it.hand;
+        reviewQueue.shift();
+        renderSpots(); renderScenarios(); renderActions(); renderGrid(); renderKbd();
+        showQuestion();
+        return;
+      }
+      // 错题清空则回退随机
+    } else { // fixed：用当前选中的 spot/scenario
+    }
+
+    curHand = pick(HANDS);
+    showQuestion();
+  }
+
+  function showQuestion() {
+    const sc = scenario();
+    answered = false;
+    elFb.className = 'feedback';
+    elBadge.textContent = sc.label;
+    elBadge.title = sc.hint || sc.label;
+    elQ.textContent = spot().question;
+    elCards.innerHTML = '';
+    for (const [r, s] of handToCards(curHand)) elCards.appendChild(renderCard(r, s));
+    const btns = elActions.querySelectorAll('.btn');
+    btns.forEach((b) => b.disabled = false);
+  }
+
+  function buildReviewQueue() {
+    reviewQueue = [];
+    for (const hand in S.wrong) {
+      const w = S.wrong[hand];
+      reviewQueue.push({ hand, spotId: w.spotId, scenarioKey: w.scenarioKey });
+    }
+    for (let i = reviewQueue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [reviewQueue[i], reviewQueue[j]] = [reviewQueue[j], reviewQueue[i]];
+    }
+  }
+
+  // ---------- 作答 ----------
+  function answer(action) {
+    if (answered) { nextHand(); return; }
+    const correct = G.actionFor(curSpotId, curScenarioKey, curHand);
+    const ok = action === correct;
+    answered = true;
+    elActions.querySelectorAll('.btn').forEach((b) => b.disabled = true);
+
+    S.total++;
+    if (ok) { S.correct++; S.streak++; S.best = Math.max(S.best, S.streak); }
+    else S.streak = 0;
+    if (!S.perSpot[curSpotId]) S.perSpot[curSpotId] = { total: 0, correct: 0 };
+    S.perSpot[curSpotId].total++;
+    if (ok) S.perSpot[curSpotId].correct++;
+
+    if (!ok) {
+      if (!S.wrong[curHand]) S.wrong[curHand] = { cnt: 0, spotId: curSpotId, scenarioKey: curScenarioKey };
+      S.wrong[curHand].cnt++;
+    } else if (S.wrong[curHand]) {
+      S.wrong[curHand].cnt--;
+      if (S.wrong[curHand].cnt <= 0) delete S.wrong[curHand];
+    }
+    save(); renderStats(); renderWrong();
+
+    const combos = G.combosOf(curHand);
+    elFb.className = 'feedback show ' + (ok ? 'ok' : 'bad');
+    if (ok) {
+      elFb.innerHTML = '<span class="ans">✓ 正确</span> ' + curHand + ' 应' + spot().actionNames[correct] +
+        '<div class="hint">（' + combos + ' 组合）。按 <kbd>空格</kbd> 下一手</div>';
+    } else {
+      elFb.innerHTML = '<span class="ans">✗ 答错</span> 你的选择：' + spot().actionNames[action] +
+        '，标准解：<b>' + spot().actionNames[correct] + '</b>' +
+        '<div class="hint">' + curHand + ' 已加入错题本（' + combos + ' 组合）。按 <kbd>空格</kbd> 下一手</div>';
+    }
+  }
+
+  // ---------- 统计 / 错题本 / 术语表 ----------
+  function renderStats() {
+    elTotal.textContent = S.total;
+    elAcc.textContent = S.total ? Math.round(S.correct / S.total * 100) + '%' : '—';
+    elStreak.textContent = S.streak;
+    elBest.textContent = S.best;
+    let html = '';
+    for (const s of G.SPOTS) {
+      const ps = S.perSpot[s.id];
+      if (ps && ps.total) html += s.icon + ' ' + s.label + ' <b>' + Math.round(ps.correct / ps.total * 100) + '%</b>（' + ps.total + '）　';
+    }
+    elPerSpot.innerHTML = html || '尚未练习，开始刷题吧 👆';
+  }
+  function renderWrong() {
+    const keys = Object.keys(S.wrong);
+    if (keys.length === 0) { elWrong.innerHTML = '<span class="empty">暂无错题，继续保持 💪</span>'; return; }
+    keys.sort((a, b) => S.wrong[b].cnt - S.wrong[a].cnt);
+    elWrong.innerHTML = '';
+    for (const h of keys.slice(0, 60)) {
+      const w = S.wrong[h];
+      const s = document.createElement('span');
+      s.className = 'wrong-item';
+      s.textContent = h;
+      s.title = G.getSpot(w.spotId).label + ' · ' + (G.getSpot(w.spotId).scenarios.find((x) => x.key === w.scenarioKey) || {}).label;
+      const c = document.createElement('span');
+      c.className = 'cnt';
+      c.textContent = '×' + w.cnt;
+      s.appendChild(c);
+      elWrong.appendChild(s);
+    }
+  }
+  function renderGlossary() {
+    const body = $('g-body');
+    body.innerHTML = '';
+    for (const grp of G.GLOSSARY) {
+      const wrap = document.createElement('div');
+      wrap.className = 'g-group';
+      const t = document.createElement('div');
+      t.className = 'g-title'; t.textContent = grp.group;
+      wrap.appendChild(t);
+      for (const term of grp.terms) {
+        const row = document.createElement('div');
+        row.className = 'g-term';
+        row.innerHTML = '<span class="g-abbr">' + term.abbr + '</span><span class="g-full">' + term.full + '</span><span class="g-zh">' + term.zh + '</span>';
+        wrap.appendChild(row);
+      }
+      body.appendChild(wrap);
+    }
+  }
+
+  // ---------- 事件 ----------
+  document.querySelectorAll('.mode-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.mode-btn').forEach((x) => x.classList.remove('on'));
+      b.classList.add('on');
+      mode = b.dataset.mode;
+      if (mode === 'review') buildReviewQueue();
+      nextHand();
+    });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    const k = e.key;
+    let act = null;
+    if (k === 'r' || k === 'R' || k === '1') act = aggressiveAction();
+    else if (k === 'c' || k === 'C' || k === '2') act = spot().actions.includes('call') ? 'call' : null;
+    else if (k === 'f' || k === 'F' || k === '3') act = 'fold';
+    if (act) { answer(act); return; }
+    if (k === ' ' || k === 'Enter') { e.preventDefault(); if (answered) nextHand(); }
+  });
+
+  $('clear-wrong').addEventListener('click', () => { S.wrong = {}; save(); renderWrong(); });
+  $('reset-all').addEventListener('click', () => {
+    if (confirm('确认重置全部进度？')) {
+      S = { total: 0, correct: 0, streak: 0, best: 0, wrong: {}, perSpot: {} };
+      save(); renderStats(); renderWrong();
+    }
+  });
+
+  // ---------- 启动 ----------
+  renderStats();
+  renderSpots();
+  renderScenarios();
+  renderActions();
+  renderGrid();
+  renderKbd();
+  renderWrong();
+  renderGlossary();
+  nextHand();
+})();
+</script>
+</body>
+</html>

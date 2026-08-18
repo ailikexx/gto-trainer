@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>对战模式 — 6max Play vs Bot</title>
+<style>
+  /* ============ 主题 ============ */
+  :root, body {
+    --felt1: #1c5a46; --felt2: #0f3a2c; --felt3: #071f16;
+    --rail: #2e1a0d; --rail2: #170b04;
+    --gold: #d4af37; --gold2: #f6e27a; --gold-dim: rgba(212,175,55,.35);
+    --bg1: #14362b; --bg2: #06130e;
+    --panel: rgba(16,46,36,.92); --border: rgba(255,255,255,.08);
+    --text: #eef3ef; --text-2: #9fb3aa; --text-3: #6b8278;
+    --suit-red: #d13a3a;
+    --chip-red: #c0392b; --chip-blue: #2e6db4; --chip-green: #1f8a4c; --chip-gold: #d4af37;
+    --green: #2ecc71; --green-d: #1f9d54; --red: #e74c3c; --red-d: #c0392b;
+    --blue: #4a90e2; --blue-d: #3573b8; --orange: #f5a623;
+  }
+  body.theme-b {
+    --felt1: #1c3d5c; --felt2: #0e2236; --felt3: #060f1a;
+    --rail: #171722; --rail2: #0b0b10;
+    --gold: #9fb3c8; --gold2: #e2ebf4; --gold-dim: rgba(159,179,200,.35);
+    --bg1: #101c2b; --bg2: #050a10;
+    --panel: rgba(14,26,40,.92);
+    --chip-red: #c0392b; --chip-blue: #5b8def; --chip-green: #2e9e6b; --chip-gold: #9fb3c8;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { overflow-x: auto; }
+  body {
+    font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: radial-gradient(1200px 900px at 50% -10%, var(--bg1) 0%, var(--bg2) 55%, #02040a 100%);
+    color: var(--text); min-height: 100vh; padding: 16px 12px 44px;
+    display: flex; flex-direction: column; align-items: center;
+    transition: background .4s;
+  }
+  .wrap { width: 100%; max-width: 920px; min-width: 560px; }
+
+  header { text-align: center; margin-bottom: 10px; }
+  header h1 { font-size: 21px; letter-spacing: 1px; }
+  header h1 .accent { color: var(--gold2); }
+  header .sub { color: var(--text-3); font-size: 12px; margin-top: 3px; }
+
+  .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
+  .topbar .info { color: var(--text-2); font-size: 13px; }
+  .topbar .info b { color: var(--gold2); }
+  .topbar .ctl { display: flex; gap: 8px; align-items: center; }
+  .btn-ico {
+    width: 34px; height: 34px; border-radius: 10px; cursor: pointer; font-size: 16px;
+    background: var(--panel); border: 1px solid var(--border); color: var(--text); line-height: 1;
+    display: flex; align-items: center; justify-content: center; transition: all .15s;
+  }
+  .btn-ico:hover { filter: brightness(1.2); }
+  .btn-new {
+    padding: 9px 18px; border-radius: 12px; background: linear-gradient(180deg, var(--gold2), var(--gold));
+    color: #1a1204; border: none; font-weight: 800; cursor: pointer; font-size: 14px; letter-spacing: 1px;
+    box-shadow: 0 3px 0 rgba(0,0,0,.35), 0 4px 12px rgba(0,0,0,.3);
+  }
+  .btn-new:hover { filter: brightness(1.06); }
+  .btn-new:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.35); }
+
+  /* ============ 牌桌 ============ */
+  .table {
+    position: relative; width: 100%; aspect-ratio: 16 / 9.6; max-height: 580px; min-width: 560px;
+    background: radial-gradient(ellipse at 50% 42%, var(--felt1) 0%, var(--felt2) 52%, var(--felt3) 100%);
+    border: 9px solid var(--rail); border-radius: 50% / 48%;
+    box-shadow:
+      inset 0 0 80px rgba(0,0,0,.6),
+      inset 0 0 0 3px rgba(255,255,255,.04),
+      0 0 0 3px var(--rail2),
+      0 0 0 5px var(--gold-dim),
+      0 16px 50px rgba(0,0,0,.5);
+    margin-bottom: 10px;
+  }
+  .table::before {
+    content: ""; position: absolute; inset: 3.5%; border: 2px solid var(--gold-dim);
+    border-radius: 50% / 48%; pointer-events: none;
+  }
+  .table::after { /* 中心顶灯光晕 */
+    content: ""; position: absolute; left: 50%; top: 42%; width: 62%; height: 62%;
+    transform: translate(-50%, -50%); border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(255,255,255,.09), transparent 60%);
+    pointer-events: none;
+  }
+
+  /* ============ 座位 ============ */
+  .seat {
+    position: absolute; width: 116px; transform: translate(-50%, -50%);
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+    padding: 3px 2px; border-radius: 12px; transition: opacity .25s;
+  }
+  .seat.me { background: var(--gold-dim); box-shadow: 0 0 0 1px var(--gold); }
+  .seat.acting { animation: actingGlow 1.1s ease-in-out infinite; }
+  .seat.folded { opacity: .28; }
+  .seat.winner { animation: winGlow 1.2s ease-in-out infinite; }
+
+  .avatar {
+    width: 34px; height: 34px; border-radius: 50%; position: relative;
+    display: flex; align-items: center; justify-content: center; font-size: 17px;
+    border: 2px solid rgba(255,255,255,.18); box-shadow: 0 2px 6px rgba(0,0,0,.45);
+  }
+  .seat.me .avatar { border-color: var(--gold2); }
+  .dealer-d {
+    position: absolute; top: -5px; right: -7px; width: 16px; height: 16px; border-radius: 50%;
+    background: #f7f5ef; color: #1a1a1a; font-size: 10px; font-weight: 900; line-height: 16px; text-align: center;
+    box-shadow: 0 1px 3px rgba(0,0,0,.5);
+  }
+  .pname { font-size: 10px; color: var(--text-2); font-weight: 700; line-height: 11px; }
+  .seat.me .pname { color: var(--gold2); }
+  .meta { font-size: 10px; font-weight: 700; line-height: 14px; white-space: nowrap; display: flex; align-items: center; gap: 3px; color: var(--gold2); }
+  .meta.folded-meta { color: var(--red); }
+
+  /* 筹码片 */
+  .chip {
+    display: inline-block; width: 13px; height: 13px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.5), transparent 42%), var(--cc, var(--chip-gold));
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.85), inset 0 0 0 3px rgba(0,0,0,.12), 0 1px 2px rgba(0,0,0,.4);
+  }
+  .chipstack { position: relative; display: inline-block; width: 16px; height: 14px; }
+  .chipstack .chip { position: absolute; }
+  .chipstack .chip:nth-child(1) { top: 0; left: 2px; }
+  .chipstack .chip:nth-child(2) { top: 3px; left: 0; }
+  .chipstack .chip:nth-child(3) { top: 6px; left: 4px; }
+
+  /* 卡片 */
+  .cards { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; pointer-events: none; }
+  .mini-card {
+    width: 20px; height: 28px; border-radius: 3px;
+    background: linear-gradient(180deg, #ffffff, #e7e7ea);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 11px; line-height: 1; color: #141414;
+    box-shadow: 0 1px 0 #d4d4d8, 0 2px 5px rgba(0,0,0,.45);
+  }
+  .mini-card .s { font-size: 9px; }
+  .mini-card.red { color: var(--suit-red); }
+  .mini-card.back {
+    background:
+      repeating-linear-gradient(45deg, rgba(255,255,255,.16) 0 2px, transparent 2px 6px),
+      repeating-linear-gradient(-45deg, rgba(255,255,255,.16) 0 2px, transparent 2px 6px),
+      linear-gradient(180deg, #3d55b8, #26377f);
+    color: #fff; font-size: 9px;
+  }
+  .mini-card.big { width: 46px; height: 62px; font-size: 20px; border-radius: 5px; }
+  .mini-card.big .s { font-size: 17px; }
+  .mini-card.big.back { font-size: 13px; }
+
+  /* 气泡（下注/弃牌/赢） */
+  .bubble {
+    position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%);
+    font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 10px; white-space: nowrap;
+    background: rgba(0,0,0,.55); color: var(--gold2); display: flex; align-items: center; gap: 3px;
+    animation: popIn .25s ease;
+  }
+  .bubble.fold { color: var(--red); }
+  .bubble.win { color: var(--gold2); background: var(--gold-dim); box-shadow: 0 0 12px var(--gold-dim); }
+
+  /* 座位位置 */
+  .seat-0 { left: 50%; top: 85%; }
+  .seat-1 { left: 14%; top: 68%; }
+  .seat-2 { left: 14%; top: 30%; }
+  .seat-3 { left: 50%; top: 18%; }
+  .seat-4 { left: 86%; top: 30%; }
+  .seat-5 { left: 86%; top: 68%; }
+
+  .center { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); text-align: center; }
+  .pot {
+    font-size: 15px; color: var(--gold2); font-weight: 800; margin-bottom: 7px;
+    background: rgba(0,0,0,.35); padding: 3px 14px; border-radius: 16px; display: inline-block;
+    text-shadow: 0 1px 2px rgba(0,0,0,.5);
+  }
+  .community { display: flex; gap: 4px; justify-content: center; min-height: 52px; }
+  .board-card {
+    width: 38px; height: 52px; border-radius: 5px;
+    background: linear-gradient(180deg, #ffffff, #e7e7ea);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 17px; color: #141414;
+    box-shadow: 0 2px 0 #d4d4d8, 0 4px 9px rgba(0,0,0,.5);
+  }
+  .board-card .s { font-size: 14px; }
+  .board-card.red { color: var(--suit-red); }
+  .board-card.placeholder { background: transparent; border: 1.5px dashed var(--border); color: transparent; box-shadow: none; }
+
+  /* ============ 动效 ============ */
+  @keyframes actingGlow {
+    0%, 100% { box-shadow: 0 0 0 2.5px var(--gold), 0 0 12px var(--gold-dim); }
+    50% { box-shadow: 0 0 0 2.5px var(--gold), 0 0 28px var(--gold); }
+  }
+  @keyframes winGlow {
+    0%, 100% { box-shadow: 0 0 0 2.5px var(--gold2), 0 0 16px var(--gold); }
+    50% { box-shadow: 0 0 0 3px var(--gold2), 0 0 36px var(--gold2); }
+  }
+  @keyframes deal {
+    0% { transform: scale(.5) rotate(-12deg); opacity: 0; }
+    55% { transform: scale(1.08) rotate(0); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  .mini-card.deal, .board-card.deal { animation: deal .32s ease; }
+  @keyframes popIn {
+    0% { transform: translateX(-50%) scale(.6); opacity: 0; }
+    100% { transform: translateX(-50%) scale(1); opacity: 1; }
+  }
+  @keyframes potPulse { 0% { transform: scale(1); } 40% { transform: scale(1.18); } 100% { transform: scale(1); } }
+  .pot.pulse { animation: potPulse .3s ease; }
+
+  /* 你的手牌 */
+  .hand-zone { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 4px 0 10px; }
+  .hand-zone .tag { font-size: 12px; color: var(--text-3); }
+  .hand-zone .cards { position: static; transform: none; }
+
+  /* 反馈栏 */
+  .feedback {
+    margin-bottom: 10px; padding: 12px 18px; border-radius: 12px; font-size: 15px; text-align: center;
+    background: var(--panel); border: 1px solid var(--border); min-height: 22px;
+  }
+  .feedback .ok { color: var(--green); font-weight: 800; }
+  .feedback .bad { color: var(--red); font-weight: 800; }
+  .feedback .hint { color: var(--text-2); }
+  .feedback b { color: var(--gold2); }
+
+  /* 动作按钮 */
+  .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 12px; min-height: 54px; align-items: center; }
+  .hint-keys { color: var(--text-3); font-size: 11px; }
+  .btn {
+    padding: 13px 24px; border-radius: 12px; font-size: 16px; font-weight: 800; cursor: pointer;
+    border: none; letter-spacing: 1px; transition: all .12s;
+    box-shadow: 0 3px 0 rgba(0,0,0,.28), 0 4px 12px rgba(0,0,0,.25);
+  }
+  .btn.raise { background: linear-gradient(180deg, #35d978, var(--green-d)); color: #07190f; }
+  .btn.call  { background: linear-gradient(180deg, #5aa0ef, var(--blue-d)); color: #fff; }
+  .btn.fold  { background: linear-gradient(180deg, #f0655a, var(--red-d)); color: #fff; }
+  .btn.check { background: linear-gradient(180deg, #3a5a52, #27443c); color: var(--text); border: 1px solid var(--border); }
+  .btn.allin { background: linear-gradient(180deg, #f8b13c, #d88a10); color: #241500; }
+  .btn.start { background: linear-gradient(180deg, var(--gold2), var(--gold)); color: #1a1204; }
+  .btn:hover { transform: translateY(-2px); filter: brightness(1.08); box-shadow: 0 5px 0 rgba(0,0,0,.28), 0 8px 18px rgba(0,0,0,.3); }
+  .btn:active { transform: translateY(1px); box-shadow: 0 1px 0 rgba(0,0,0,.28); }
+
+  .log-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; font-size: 12px; color: var(--text-2); }
+  .log-wrap summary { cursor: pointer; font-size: 13px; color: var(--text-2); font-weight: 600; list-style: none; user-select: none; }
+  .log-wrap summary::-webkit-details-marker { display: none; }
+  .log { margin-top: 8px; max-height: 200px; overflow-y: auto; line-height: 1.75; font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 11.5px; }
+  .log .street-tag { color: var(--gold2); font-weight: 700; }
+  .log .you { color: var(--gold2); font-weight: 700; }
+
+  /* 胜率徽章 */
+  .equity-badge {
+    font-size: 13px; font-weight: 800; padding: 4px 12px; border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--border); color: var(--text-2);
+    transition: all .3s; white-space: nowrap;
+  }
+  .equity-badge.good { color: #2ecc71; border-color: rgba(46,204,113,.45); }
+  .equity-badge.mid { color: var(--gold2); border-color: var(--gold-dim); }
+  .equity-badge.bad { color: #e74c3c; border-color: rgba(231,76,60,.45); }
+
+  /* 复盘弹窗 */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.62); z-index: 50;
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .overlay.show { display: flex; }
+  .review {
+    width: 100%; max-width: 540px; max-height: 84vh; overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.6);
+  }
+  .review-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 18px; font-size: 16px; font-weight: 800; color: var(--gold2);
+    border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--panel); z-index: 1;
+  }
+  .review-close { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text-2); cursor: pointer; font-size: 15px; }
+  .review-close:hover { color: var(--text); }
+  .review-body { padding: 16px 18px; }
+  .rev-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .rev-cards { display: flex; gap: 3px; }
+  .rev-board { display: flex; gap: 3px; flex-wrap: wrap; }
+  .rev-result { font-size: 15px; font-weight: 800; color: var(--gold2); margin-left: auto; }
+  .rev-label { font-size: 12px; color: var(--text-3); font-weight: 700; margin: 6px 0 8px; }
+  .rev-row { padding: 10px 12px; border-radius: 10px; background: rgba(0,0,0,.22); margin-bottom: 8px; }
+  .rev-street { font-size: 11px; color: var(--gold2); font-weight: 700; }
+  .rev-act { font-size: 15px; font-weight: 800; margin: 2px 0; }
+  .rev-eq { font-size: 12px; color: var(--text-2); margin-bottom: 5px; }
+  .eq-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+  .eq-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, #2ecc71, var(--gold2)); }
+  .rev-verdict { font-size: 13px; margin-top: 6px; color: var(--text-2); }
+  .rev-verdict .ok { color: #2ecc71; font-weight: 800; }
+  .rev-verdict .bad { color: #e74c3c; font-weight: 800; }
+
+  /* ============ 移动端适配（窄屏） ============ */
+  @media (max-width: 560px) {
+    html, body { overflow-x: hidden; }
+    body { padding: 10px 8px 56px; }
+    .wrap { min-width: 0; }
+    header h1 { font-size: 18px; }
+    header .sub { font-size: 11px; }
+
+    .table { min-width: 0; border-width: 6px; }
+
+    /* 座位：宽度随视口缩放，位置仍是百分比（自动适配） */
+    .seat { width: clamp(60px, 20vw, 76px); gap: 0; padding: 2px 1px; }
+    .avatar { width: 24px; height: 24px; font-size: 13px; }
+    .dealer-d { width: 12px; height: 12px; font-size: 8px; line-height: 12px; top: -4px; right: -5px; }
+    .pname { font-size: 8px; line-height: 9px; }
+    .meta { font-size: 8px; line-height: 11px; gap: 2px; }
+
+    .chip { width: 10px; height: 10px; }
+    .chipstack { width: 12px; height: 10px; }
+    .chipstack .chip:nth-child(1) { top: 0; left: 1px; }
+    .chipstack .chip:nth-child(2) { top: 2px; left: 0; }
+    .chipstack .chip:nth-child(3) { top: 4px; left: 3px; }
+
+    .mini-card { width: 14px; height: 20px; font-size: 8px; border-radius: 2px; }
+    .mini-card .s { font-size: 6px; }
+    .mini-card.big { width: 32px; height: 44px; font-size: 14px; }
+    .mini-card.big .s { font-size: 12px; }
+    .bubble { font-size: 8px; padding: 1px 5px; }
+
+    .pot { font-size: 12px; padding: 2px 10px; margin-bottom: 5px; }
+    .community { gap: 3px; min-height: 38px; }
+    .board-card { width: 26px; height: 36px; font-size: 12px; border-radius: 4px; }
+    .board-card .s { font-size: 10px; }
+
+    .hand-zone { gap: 8px; }
+    .btn { padding: 11px 16px; font-size: 14px; border-radius: 10px; }
+    .actions { gap: 6px; }
+    .btn-ico { width: 30px; height: 30px; }
+    .btn-new { padding: 8px 14px; font-size: 13px; }
+    .topbar .info { font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>对战模式 <span class="accent">6max</span> · Play vs Bot</h1>
+    <div class="sub">你坐底部 · 5 个机器人陪练 · 按钮每手轮转 · 翻前 GTO 判分 · 翻后启发式提示</div>
+  </header>
+
+  <div class="topbar">
+    <div class="info">你的位置 <b id="my-pos">—</b>　·　按钮 <b id="btn-seat">—</b>　·　盲注 0.5 / 1 bb</div>
+    <div class="ctl">
+      <button class="btn-ico" id="btn-theme" title="切换主题">🎨</button>
+      <button class="btn-ico" id="btn-sound" title="音效开关">🔊</button>
+      <button class="btn-new" id="btn-new">🎲 开始对局</button>
+    </div>
+  </div>
+
+  <div class="table" id="table">
+    <div class="seat seat-0 me" id="seat-0"></div>
+    <div class="seat seat-1" id="seat-1"></div>
+    <div class="seat seat-2" id="seat-2"></div>
+    <div class="seat seat-3" id="seat-3"></div>
+    <div class="seat seat-4" id="seat-4"></div>
+    <div class="seat seat-5" id="seat-5"></div>
+    <div class="center">
+      <div class="pot" id="pot">底池 0.0bb</div>
+      <div class="community" id="community"></div>
+    </div>
+  </div>
+
+  <div class="hand-zone">
+    <span class="tag">你的手牌</span>
+    <div class="cards" id="hand-you"></div>
+    <div class="equity-badge" id="equity">胜率 —</div>
+  </div>
+
+  <div class="feedback" id="feedback"><span class="hint">点击「🎲 开始对局」发牌开打</span></div>
+  <div class="actions" id="actions"></div>
+
+  <details class="log-wrap">
+    <summary>📜 对局日志（点击展开）</summary>
+    <div class="log" id="log"></div>
+  </details>
+</div>
+
+<div class="overlay" id="review-overlay">
+  <div class="review">
+    <div class="review-head"><span>📊 本手复盘</span><button class="review-close" id="review-close">✕</button></div>
+    <div class="review-body" id="review-body"></div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="bot.js"></script>
+<script src="equity.js"></script>
+<script>
+(function () {
+  const E = window.Engine, B = window.Bot, Eq = window.Equity;
+  const userSeat = 0;
+  const BOT_DELAY = 420;
+
+  const game = new E.Game();
+  let gameStarted = false, busy = false, log = [];
+  let animDeal = false, lastCommunityCount = 0;
+  let handRecord = null;
+  let eqCacheKey = null, eqCacheVal = null;
+
+  const $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const bb = (chips) => (chips / 2).toFixed(1) + 'bb';
+  const POS_ZH = { UTG: '枪口', HJ: '劫位', CO: '关煞', BTN: '庄位', SB: '小盲', BB: '大盲' };
+  const ACT_ZH = { fold: '弃牌', check: '过牌', call: '跟注', bet: '下注', raise: '加注', allin: '全下' };
+  const AVATAR = ['🧑', '🤖', '🎩', '🐺', '🦊', '🐻'];
+  const PNAME = ['你', 'AI-1', 'AI-2', 'AI-3', 'AI-4', 'AI-5'];
+  const AVATAR_C = ['#c9a33c', '#5b8def', '#8a5be0', '#3fb68b', '#e06a5a', '#5aa8d6'];
+
+  // ---------- 音效（Web Audio 合成，零资源） ----------
+  let audioCtx = null, soundOn = true;
+  function initAudio() {
+    if (audioCtx) return;
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+  }
+  function tone(freq, dur, type, gain, delay, slideTo) {
+    if (!soundOn || !audioCtx) return;
+    const t = audioCtx.currentTime + (delay || 0);
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(gain || .15, t);
+    g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t); o.stop(t + dur);
+  }
+  function sfx(name) {
+    if (!soundOn || !audioCtx) return;
+    switch (name) {
+      case 'card': tone(760, .06, 'triangle', .12); break;
+      case 'chip': tone(1250, .045, 'square', .07); tone(1700, .05, 'square', .05, .035); break;
+      case 'turn': tone(880, .1, 'sine', .14); tone(1320, .14, 'sine', .1, .09); break;
+      case 'win': tone(523, .14, 'sine', .14); tone(659, .14, 'sine', .14, .12); tone(784, .28, 'sine', .15, .24); break;
+      case 'fold': tone(320, .1, 'triangle', .09, 0, 190); break;
+    }
+  }
+
+  // ---------- 主题 / 音效开关 ----------
+  const themeBtn = $('btn-theme'), soundBtn = $('btn-sound');
+  if (themeBtn) themeBtn.addEventListener('click', () => {
+    document.body.classList.toggle('theme-b');
+    const isB = document.body.classList.contains('theme-b');
+    themeBtn.textContent = isB ? '🌊' : '🎨';
+    try { localStorage.setItem('battle_theme', isB ? 'b' : 'a'); } catch (e) {}
+  });
+  if (soundBtn) soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn; soundBtn.textContent = soundOn ? '🔊' : '🔇';
+    try { localStorage.setItem('battle_sound', soundOn ? '1' : '0'); } catch (e) {}
+  });
+  try {
+    if (localStorage.getItem('battle_theme') === 'b') { document.body.classList.add('theme-b'); themeBtn && (themeBtn.textContent = '🌊'); }
+    if (localStorage.getItem('battle_sound') === '0') { soundOn = false; soundBtn && (soundBtn.textContent = '🔇'); }
+  } catch (e) {}
+
+  // ---------- 日志 ----------
+  function addLog(seat, action, amount) {
+    const street = ['翻前', '翻牌', '转牌', '河牌'][game.street];
+    log.push({ street, who: seat === userSeat ? '【你】' : game.positionOf(seat), action, amount });
+    renderLog();
+    if (action === 'fold') sfx('fold');
+    else if (action === 'bet' || action === 'raise' || action === 'allin' || action === 'call') sfx('chip');
+  }
+  function renderLog() {
+    const el = $('log'); el.innerHTML = '';
+    for (const l of log) {
+      const d = document.createElement('div');
+      d.innerHTML = '<span class="street-tag">' + l.street + '</span> ' +
+        (l.who === '【你】' ? '<span class="you">【你】</span>' : l.who) + ' ' + l.action +
+        (l.amount ? ' ' + bb(l.amount) : '');
+      el.appendChild(d);
+    }
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function cardHTML(c, faceUp, big, deal) {
+    if (!faceUp) return '<div class="mini-card back' + (big ? ' big' : '') + (deal ? ' deal' : '') + '">🎴</div>';
+    const r = c % 13, s = Math.floor(c / 13);
+    const red = (s === 1 || s === 2);
+    return '<div class="mini-card' + (big ? ' big' : '') + (red ? ' red' : '') + (deal ? ' deal' : '') + '">' +
+      '<div>' + E.RANKS[r] + '</div><div class="s">' + E.SUITS[s] + '</div></div>';
+  }
+
+  function chipStackHTML(n, color) {
+    const cc = color || 'var(--chip-gold)';
+    return '<span class="chipstack"><span class="chip" style="--cc:' + cc + '"></span>' +
+      '<span class="chip" style="--cc:' + cc + '"></span><span class="chip" style="--cc:' + cc + '"></span></span>' + (n !== null ? ' ' + n : '');
+  }
+  function chipColor(bbVal) { // 按筹码量取色
+    if (bbVal >= 60) return 'var(--chip-gold)';
+    if (bbVal >= 25) return 'var(--chip-green)';
+    return 'var(--chip-blue)';
+  }
+
+  function winnerSeats() {
+    if (!game.over || !game.result) return {};
+    const map = {};
+    if (game.result.type === 'fold') map[game.result.winners[0].seat] = game.result.winners[0].amount;
+    else if (game.result.payouts) for (const k in game.result.payouts) if (game.result.payouts[k] > 0) map[+k] = game.result.payouts[k];
+    return map;
+  }
+
+  function render() {
+    const winners = winnerSeats();
+    for (let i = 0; i < 6; i++) {
+      const el = $('seat-' + i);
+      const s = game.seat[i];
+      const pos = game.positionOf(i);
+      const me = (i === userSeat);
+      const acting = (!game.over && game.toAct === i);
+      const won = winners[i] > 0;
+
+      el.className = 'seat seat-' + i + (me ? ' me' : '') + (s.folded ? ' folded' : '') + (acting ? ' acting' : '') + (won ? ' winner' : '');
+
+      const dealer = game.button === i ? '<span class="dealer-d">D</span>' : '';
+      const cards = gameStarted
+        ? s.hand.map((c) => cardHTML(c, game.over, false, animDeal)).join('')
+        : cardHTML(0, false, false) + cardHTML(0, false, false);
+
+      const stackVal = gameStarted ? s.stack : game.stack;
+      const metaText = s.folded ? '已弃牌' : (pos + ' · ' + bb(stackVal));
+      const metaCls = 'meta' + (s.folded ? ' folded-meta' : '');
+
+      let bubble = '';
+      if (won) bubble = '<div class="bubble win">' + chipStackHTML(null, 'var(--chip-gold)') + ' ＋' + bb(winners[i]) + '</div>';
+      else if (gameStarted && !game.over && s.streetBet > 0) bubble = '<div class="bubble">' + chipStackHTML(null, 'var(--chip-red)') + ' 下注 ' + bb(s.streetBet) + '</div>';
+      else if (s.folded) bubble = '<div class="bubble fold">弃牌</div>';
+
+      const avatarBg = 'background: radial-gradient(circle at 34% 30%, rgba(255,255,255,.28), transparent 46%), linear-gradient(160deg, ' + AVATAR_C[i] + ', ' + AVATAR_C[i] + '66)';
+
+      el.innerHTML =
+        '<div class="cards">' + cards + '</div>' +
+        '<div class="avatar" style="' + avatarBg + '">' + AVATAR[i] + dealer + '</div>' +
+        '<div class="pname">' + PNAME[i] + '</div>' +
+        '<div class="' + metaCls + '">' + (s.folded ? '已弃牌' : chipStackHTML(bb(stackVal), chipColor(stackVal / 2)) + ' ' + pos) + '</div>' +
+        bubble;
+    }
+
+    $('pot').textContent = '底池 ' + bb(game.pot());
+    const comEl = $('community'); comEl.innerHTML = '';
+    for (let i = 0; i < 5; i++) {
+      if (i < game.community.length) {
+        const c = game.community[i];
+        const r = c % 13, s = Math.floor(c / 13);
+        const red = (s === 1 || s === 2);
+        const deal = (i >= lastCommunityCount) ? ' deal' : '';
+        comEl.insertAdjacentHTML('beforeend',
+          '<div class="board-card' + (red ? ' red' : '') + deal + '"><div>' + E.RANKS[r] + '</div><div class="s">' + E.SUITS[s] + '</div></div>');
+      } else {
+        comEl.insertAdjacentHTML('beforeend', '<div class="board-card placeholder">·</div>');
+      }
+    }
+    if (game.community.length > lastCommunityCount) sfx('card');
+    lastCommunityCount = game.community.length;
+
+    const hy = $('hand-you');
+    hy.innerHTML = gameStarted
+      ? game.seat[userSeat].hand.map((c) => cardHTML(c, true, true, animDeal)).join('')
+      : cardHTML(0, false, true) + cardHTML(0, false, true);
+
+    $('my-pos').textContent = game.positionOf(userSeat) + '(' + POS_ZH[game.positionOf(userSeat)] + ')';
+    $('btn-seat').textContent = '座位' + (game.button + 1) + '·' + game.positionOf(game.button);
+
+    animDeal = false;
+    updateEquity();
+    renderActions();
+  }
+
+  function updateEquity() {
+    const el = $('equity');
+    if (!el) return;
+    if (!gameStarted || game.over) { el.textContent = '胜率 —'; el.className = 'equity-badge'; return; }
+    const opps = game.notFolded().filter((i) => i !== userSeat).length;
+    if (opps === 0) { el.textContent = '胜率 100%'; el.className = 'equity-badge good'; return; }
+    const key = game.seat[userSeat].hand.join(',') + '|' + game.community.join(',') + '|' + opps;
+    if (eqCacheKey !== key) {
+      eqCacheKey = key;
+      const eq = Eq.monteCarlo(game.seat[userSeat].hand, game.community, opps, 1500);
+      eqCacheVal = { pct: Math.round(eq.equity * 100), tie: Math.round(eq.tie * 100) };
+    }
+    el.textContent = '胜率 ' + eqCacheVal.pct + '%' + (eqCacheVal.tie >= 3 ? ' · 平 ' + eqCacheVal.tie + '%' : '');
+    el.className = 'equity-badge ' + (eqCacheVal.pct >= 60 ? 'good' : eqCacheVal.pct >= 40 ? 'mid' : 'bad');
+  }
+
+  function renderActions() {
+    const el = $('actions'); el.innerHTML = '';
+    if (!gameStarted) { el.innerHTML = '<button class="btn start" id="btn-start">🃏 开始对局</button>'; return; }
+    if (game.over) { el.innerHTML = '<button class="btn start" id="btn-next">▶ 下一手</button><button class="btn check" id="btn-review">📊 复盘</button><span class="hint-keys">按钮轮转到下一位置</span>'; return; }
+    if (game.toAct !== userSeat) { el.innerHTML = '<span class="hint-keys">等待其他玩家行动…</span>'; return; }
+    const s = game.seat[userSeat];
+    const toCall = game.currentBet - s.streetBet;
+    const cls = { fold: 'fold', check: 'check', call: 'call', bet: 'raise', raise: 'raise', allin: 'allin' };
+    for (const act of game.legalActions(userSeat)) {
+      let label = ACT_ZH[act];
+      if (act === 'call') label = '跟注 ' + bb(Math.min(toCall, s.stack));
+      else if (act === 'bet') label = '下注 ' + bb(game.betAmount());
+      else if (act === 'raise') label = '加注到 ' + bb(game.raiseTo());
+      else if (act === 'allin') label = '全下 ' + bb(s.stack);
+      const b = document.createElement('button');
+      b.className = 'btn ' + cls[act];
+      b.textContent = label;
+      b.addEventListener('click', () => userAction(act));
+      el.appendChild(b);
+    }
+    el.insertAdjacentHTML('beforeend', '<span class="hint-keys">快捷键 F/C/R/A</span>');
+  }
+
+  function setFeedback(html) { $('feedback').innerHTML = html; }
+  function preflopVerdict(action) {
+    const correct = B.preflopCorrect(game, userSeat);
+    if (correct === null) return '<span class="hint">（该场景暂未收录标准解，仅作练习）</span>';
+    const raises = game.history.filter((h) => h.street === 0 && (h.action === 'raise' || h.action === 'bet')).length;
+    const raiseName = raises === 0 ? '开池加注' : raises === 1 ? '3-bet' : '4-bet';
+    const map = { raise: raiseName, call: '跟注', fold: '弃牌', check: '过牌' };
+    const nameOf = (a) => map[a] || a;
+    if (action === correct) return '<span class="ok">✅ 正确：' + nameOf(correct) + '</span>';
+    return '<span class="bad">⚠️ 偏离：标准是「' + nameOf(correct) + '」，你选了「' + nameOf(action) + '」</span>';
+  }
+  function postflopHint() {
+    const s = game.seat[userSeat];
+    const toCall = game.currentBet - s.streetBet;
+    const { tier, draws } = B.handStrength(game, userSeat);
+    let html = '牌力：<b>' + E.HAND_NAMES[tier] + '</b>' + (draws ? ' · 有听牌' : '');
+    if (toCall > 0) {
+      const need = (toCall / (game.pot() + toCall) * 100).toFixed(0);
+      html += ' · 跟注需胜率 <b>' + need + '%</b>';
+    }
+    return '<span class="hint">' + html + '</span>';
+  }
+
+  async function autoPlay() {
+    while (gameStarted && !game.over && game.toAct !== -1 && game.toAct !== userSeat) {
+      render();
+      await sleep(BOT_DELAY);
+      const seat = game.toAct;
+      const act = B.decide(game, seat);
+      game.applyAction(seat, act);
+      addLog(seat, act, game.seat[seat].streetBet);
+    }
+    render();
+    if (game.over) showResult();
+    else if (game.toAct === userSeat) {
+      sfx('turn');
+      setFeedback(game.street === 0
+        ? '<span class="hint">轮到你（<b>' + game.positionOf(userSeat) + '·' + POS_ZH[game.positionOf(userSeat)] + '</b>），翻前决策</span>'
+        : postflopHint());
+    }
+  }
+
+  function userAction(action) {
+    if (!gameStarted || game.over || game.toAct !== userSeat || busy) return;
+    busy = true;
+    const street = game.street;
+    if (handRecord) {
+      const opps = game.notFolded().filter((i) => i !== userSeat).length;
+      const eq = Eq.monteCarlo(game.seat[userSeat].hand, game.community, opps, 1000);
+      handRecord.decisions.push({
+        streetName: ['翻前', '翻牌', '转牌', '河牌'][street],
+        action: ACT_ZH[action],
+        equity: eq.equity,
+        verdict: street === 0 ? preflopVerdict(action) : postflopHint(),
+      });
+    }
+    game.applyAction(userSeat, action);
+    addLog(userSeat, action, game.seat[userSeat].streetBet);
+    if (street === 0) setFeedback(preflopVerdict(action));
+    else setFeedback(postflopHint());
+    const potEl = $('pot'); potEl.classList.remove('pulse'); void potEl.offsetWidth; potEl.classList.add('pulse');
+    render();
+    if (game.over) { showResult(); busy = false; return; }
+    autoPlay().then(() => { busy = false; render(); });
+  }
+
+  function showResult() {
+    sfx('win');
+    const r = game.result;
+    if (handRecord) { handRecord.board = game.community.slice(); handRecord.result = r; }
+    if (r.type === 'fold') {
+      const w = r.winners[0];
+      setFeedback('<span class="ok">🏆 本轮 ' + (w.seat === userSeat ? '你' : game.positionOf(w.seat)) + ' 赢下底池 +' + bb(w.amount) + '</span><span class="hint">全员弃牌 · 公共牌为补发展示</span>');
+    } else {
+      const parts = [];
+      for (const k in r.payouts) if (r.payouts[k] > 0) parts.push((+k === userSeat ? '你' : game.positionOf(+k)) + ' +' + bb(r.payouts[k]));
+      setFeedback('<span class="ok">🏆 摊牌结算：' + parts.join('，') + '</span>');
+    }
+    render();
+  }
+
+  function openReview() {
+    if (!handRecord) return;
+    $('review-body').innerHTML = reviewHTML();
+    $('review-overlay').classList.add('show');
+  }
+  function closeReview() { $('review-overlay').classList.remove('show'); }
+  function reviewHTML() {
+    const r = handRecord;
+    const holeCards = r.hole.map((c) => cardHTML(c, true, true)).join('');
+    const boardCards = r.board.map((c) => {
+      const rr = c % 13, ss = Math.floor(c / 13), red = (ss === 1 || ss === 2);
+      return '<div class="board-card' + (red ? ' red' : '') + '"><div>' + E.RANKS[rr] + '</div><div class="s">' + E.SUITS[ss] + '</div></div>';
+    }).join('');
+    const label = E.holeLabel(r.hole[0], r.hole[1]);
+
+    let resultText = '';
+    if (r.result) {
+      if (r.result.type === 'fold') {
+        const w = r.result.winners[0];
+        resultText = w.seat === userSeat ? '你赢 +' + bb(w.amount) : '你输（' + game.positionOf(w.seat) + ' 赢 +' + bb(w.amount) + '）';
+      } else {
+        const myPay = r.result.payouts[userSeat] || 0;
+        resultText = myPay > 0 ? '你赢 +' + bb(myPay) : '你输（摊牌）';
+      }
+    }
+
+    const decHtml = r.decisions.map((d) => {
+      const pct = Math.round(d.equity * 100);
+      const barCls = pct >= 60 ? '#2ecc71' : pct >= 40 ? 'var(--gold2)' : '#e74c3c';
+      return '<div class="rev-row">' +
+        '<div class="rev-street">' + d.streetName + '</div>' +
+        '<div class="rev-act">' + d.action + '</div>' +
+        '<div class="rev-eq">胜率 ' + pct + '%</div>' +
+        '<div class="eq-bar"><div class="eq-fill" style="width:' + pct + '%;background:' + barCls + '"></div></div>' +
+        '<div class="rev-verdict">' + d.verdict + '</div>' +
+        '</div>';
+    }).join('');
+
+    return '<div class="rev-summary">' +
+      '<div><div class="rev-label">你的手牌 · ' + label + '</div><div class="rev-cards">' + holeCards + '</div></div>' +
+      '<div><div class="rev-label">公共牌</div><div class="rev-board">' + (boardCards || '<span class="hint-keys">未到摊牌</span>') + '</div></div>' +
+      '<div class="rev-result">' + resultText + '</div>' +
+      '</div>' +
+      '<div class="rev-label">你的决策复盘</div>' +
+      (decHtml || '<div class="hint-keys">本手你没有做决策（对手全弃牌）</div>');
+  }
+
+  function newHand() {
+    game.button = (game.button + 1) % 6;
+    // 破产玩家自动补码(rebuy)，牌局可持续
+    const youRebuy = game.seat[userSeat].stack === 0;
+    for (let i = 0; i < 6; i++) {
+      if (game.seat[i].stack === 0) game.seat[i].stack = game.stack;
+    }
+    game.startHand();
+    gameStarted = true;
+    log = [];
+    animDeal = true;
+    lastCommunityCount = 0;
+    handRecord = { hole: game.seat[userSeat].hand.slice(), board: [], result: null, decisions: [] };
+    eqCacheKey = null; eqCacheVal = null;
+    sfx('card');
+    renderLog();
+    render();
+    setFeedback('<span class="hint">' + (youRebuy ? '💸 你已破产，自动补码 100bb · ' : '') + '新一局 · 你在 <b>' + game.positionOf(userSeat) + '·' + POS_ZH[game.positionOf(userSeat)] + '</b>（按钮座位' + (game.button + 1) + '）</span>');
+    busy = true;
+    autoPlay().then(() => { busy = false; render(); });
+  }
+
+  function onStart() {
+    initAudio();
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    if (busy) return;
+    if (!gameStarted) newHand();
+    else if (game.over) newHand();
+  }
+  $('btn-new').addEventListener('click', onStart);
+  document.addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'btn-start') onStart();
+    else if (e.target && e.target.id === 'btn-next') onStart();
+    else if (e.target && e.target.id === 'btn-review') openReview();
+    else if (e.target && e.target.id === 'review-close') closeReview();
+    else if (e.target && e.target.id === 'review-overlay') closeReview();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (!gameStarted || game.over || game.toAct !== userSeat || busy) return;
+    const legal = game.legalActions(userSeat);
+    let act = null;
+    if (e.key === 'f' || e.key === 'F') act = 'fold';
+    else if (e.key === 'c' || e.key === 'C') act = legal.includes('check') ? 'check' : 'call';
+    else if (e.key === 'r' || e.key === 'R') act = legal.includes('bet') ? 'bet' : 'raise';
+    else if (e.key === 'a' || e.key === 'A') act = 'allin';
+    if (act && legal.includes(act)) userAction(act);
+  });
+
+  game.startHand();
+  render();
+})();
+</script>
+</body>
+</html>
